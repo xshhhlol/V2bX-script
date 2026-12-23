@@ -89,3 +89,47 @@ SS / SS2022 的面板填写方法、兼容加固、本地构建方式和验证�
 - 删除用户时，该用户的 UDP 连接（如游戏、语音）也会断开，此前只断开 TCP
 - 每个节点同时转交给伪装网站的连接最多 1024 个，超出直接关闭，不影响已认证用户。内置网站加了 2 分钟写入超时
 - 扫描造成的握手失败日志每分钟只记一条 error，其余降为 debug；日志级别设为 debug 时仍可看到每一条
+
+## v1.4.11 并发性能优化
+
+已有节点可在[核心发布页](https://github.com/xshhhlol/V2bX/releases/tag/v1.4.11)出现对应平台的安装包和校验文件后运行 `V2bX update v1.4.11`。更新保留配置，客户端无需更改。单独更新管理脚本不会替换核心。建议先在少量节点观察建连、资源和吞吐情况。需要回退时可运行 `V2bX update v1.4.10`。
+
+## 本地性能版构建
+
+将本仓库、`V2bX` 和 `sing-box_mod` 放在同一目录下。在本仓库执行以下命令。
+
+```bash
+bash build-performance-local.sh
+GOARCH=arm64 bash build-performance-local.sh
+```
+
+构建产物在 `output/V2bX-performance-linux-{amd64,arm64}`，每个文件都有对应的 `.sha256`。脚本使用临时模块文件连接本地 `sing-box_mod`，其余依赖按 V2bX 的 `go.mod` 解析，包括仓库内的 `third_party/sing-quic` 和 `third_party/hysteria-core`。脚本不会安装或重启服务。常规安装与更新仍使用 GitHub Release。
+
+### 本机并发验证
+
+以下测试仅连接回环地址，用 5,000 个合成账户检查 AnyTLS、TUIC 和独立 Hy2。客户端和服务端共用测试机，结果适合比较同机同负载下的不同版本。测试时应预留至少 4,096 个文件描述符，避免同时编译。详见[性能验证记录](docs/performance.md)。
+
+```bash
+(
+  set -eu
+  stage=$(mktemp -d)
+  trap 'rm -- "$stage/local.mod" "$stage/local.sum"; rmdir "$stage"' EXIT
+  cd ../V2bX
+  export GOWORK=off GOEXPERIMENT=jsonv2 GOMAXPROCS=4
+  cp go.mod "$stage/local.mod"
+  cp go.sum "$stage/local.sum"
+  go mod edit -modfile="$stage/local.mod" -replace github.com/sagernet/sing-box=../sing-box_mod
+  tags='sing xray hysteria2 with_quic with_grpc with_utls with_wireguard with_acme with_gvisor'
+  V2BX_SCALE_TEST=1 go test -modfile="$stage/local.mod" -tags "$tags" \
+    -run '^Test(AnyTLSScale|TUICScaleLocal)$' -count=1 -v ./core/sing
+  V2BX_SCALE_TEST=1 go test -modfile="$stage/local.mod" -tags "$tags" \
+    -run '^TestAuditIdleHeap$' -count=3 -v ./core/sing
+  go test -modfile="$stage/local.mod" -tags "$tags" \
+    -run '^$' -bench '^BenchmarkHy2Loopback300$' -benchtime=3x -benchmem ./core/hy2
+  go test -modfile="$stage/local.mod" -tags "$tags" -p 1 -run '^$' -benchmem \
+    -bench '^Benchmark(PanelUserDiff|Limiter5000Users|AuditUDP|Hy2UserBatch5000|Hy2LogTraffic500)$' \
+    ./node ./limiter ./core/sing ./core/hy2
+)
+```
+
+AnyTLS 测试还可通过 `V2BX_SCALE_REGEX` 指定包含域名正则数组的 JSON 文件绝对路径。各项测试均使用临时证书和合成用户，不需要生产面板凭据。
