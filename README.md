@@ -27,7 +27,7 @@ wget -N https://raw.githubusercontent.com/xshhhlol/V2bX-script/master/install.sh
 
 - H3 需要放行面板服务端口的 **UDP**；HTTP 自动申请证书还需要放行 **TCP 80**，并将证书域名解析到本机。
 - path、mode、extra 等配置由内核持续从面板拉取；**ALPN 在生成配置时复制到本机，切换 H2/H3 后需要重新运行向导**。
-- 下载包会先校验 SHA256，下载失败不会删除旧程序；更新保留现有配置、证书及服务自定义设置。指定版本运行 `V2bX update v1.4.9`，该架构安装包尚未发布时会保留旧版并提示重试。
+- 下载包会先校验 SHA256，下载失败不会删除旧程序；更新保留现有配置、证书及服务自定义设置。指定版本运行 `V2bX update v1.4.12`，该架构安装包尚未发布时会保留旧版并提示重试。
 
 详细步骤、证书续签和面板填写示例见 [XHTTP 安装说明](docs/xhttp.md)。
 
@@ -90,20 +90,22 @@ SS / SS2022 的面板填写方法、兼容加固、本地构建方式和验证�
 - 每个节点同时转交给伪装网站的连接最多 1024 个，超出直接关闭，不影响已认证用户。内置网站加了 2 分钟写入超时
 - 扫描造成的握手失败日志每分钟只记一条 error，其余降为 debug；日志级别设为 debug 时仍可看到每一条
 
-## v1.4.11 并发性能优化
+## v1.4.12 服务端兼容性与并发优化
 
-已有节点可在[核心发布页](https://github.com/xshhhlol/V2bX/releases/tag/v1.4.11)出现对应平台的安装包和校验文件后运行 `V2bX update v1.4.11`。更新保留配置，客户端无需更改。单独更新管理脚本不会替换核心。建议先在少量节点观察建连、资源和吞吐情况。需要回退时可运行 `V2bX update v1.4.10`。
+本版改进 AnyTLS 单流取消、TUIC 乱序首包路由、独立 Hy2 交错分片重组与首段流量计量。使用现有客户端和节点配置即可。开启嗅探的 Hy2 节点会补计此前漏记的上传首段。[查看兼容性与并发验证](docs/performance.md)。
+
+已有节点可在[核心发布页](https://github.com/xshhhlol/V2bX/releases/tag/v1.4.12)出现对应平台的安装包和校验文件后运行 `V2bX update v1.4.12`。单独更新管理脚本不会替换核心。建议先在少量节点观察建连、资源和吞吐情况。需要回退时可运行 `V2bX update v1.4.11`。
 
 ## 本地性能版构建
 
-将本仓库、`V2bX` 和 `sing-box_mod` 放在同一目录下。在本仓库执行以下命令。
+将本仓库、`V2bX` 和 `sing-box_mod` 放在同一目录下。如需测试未发布的 AnyTLS 服务端改动，将 `sing-anytls` 一并放入该目录。缺少这个目录时，脚本使用 `V2bX/go.mod` 锁定的公开版本。
 
 ```bash
 bash build-performance-local.sh
 GOARCH=arm64 bash build-performance-local.sh
 ```
 
-构建产物在 `output/V2bX-performance-linux-{amd64,arm64}`，每个文件都有对应的 `.sha256`。脚本使用临时模块文件连接本地 `sing-box_mod`，其余依赖按 V2bX 的 `go.mod` 解析，包括仓库内的 `third_party/sing-quic` 和 `third_party/hysteria-core`。脚本不会安装或重启服务。常规安装与更新仍使用 GitHub Release。
+构建产物在 `output/V2bX-performance-linux-{amd64,arm64}`，每个文件都有对应的 `.sha256`。脚本用临时模块文件连接本地服务端仓库。TUIC 使用 V2bX 内的 `third_party/sing-quic`。蜂鸟云 Hy2 节点使用独立内核（向导第 2 项），由 `core/hy2`、`third_party/hysteria-core` 和 `hy2config.yaml` 负责。脚本不会安装或重启服务。常规安装与更新仍使用 GitHub Release。
 
 ### 本机并发验证
 
@@ -119,6 +121,9 @@ GOARCH=arm64 bash build-performance-local.sh
   cp go.mod "$stage/local.mod"
   cp go.sum "$stage/local.sum"
   go mod edit -modfile="$stage/local.mod" -replace github.com/sagernet/sing-box=../sing-box_mod
+  if [ -f ../sing-anytls/go.mod ]; then
+    go mod edit -modfile="$stage/local.mod" -replace github.com/sagernet/sing-anytls=../sing-anytls
+  fi
   tags='sing xray hysteria2 with_quic with_grpc with_utls with_wireguard with_acme with_gvisor'
   V2BX_SCALE_TEST=1 go test -modfile="$stage/local.mod" -tags "$tags" \
     -run '^Test(AnyTLSScale|TUICScaleLocal)$' -count=1 -v ./core/sing

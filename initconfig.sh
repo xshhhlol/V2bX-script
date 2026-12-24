@@ -120,6 +120,8 @@ add_node_config() {
     local cert_file=/etc/V2bX/fullchain.cer cert_key=/etc/V2bX/cert.key
     echo -e "${green}请选择节点类型（与面板一致）：${plain}"
     echo "1. sing-box（SS、VMess、Trojan、AnyTLS、TUIC 等）"
+    # 蜂鸟云 Hy2 节点始终用选项 2（独立内核，V2bX/core/hy2 + hy2config.yaml）。
+    # sing-box 子菜单里的 Hysteria2 仅保留兼容，维护 Hy2 服务端时走独立内核。
     echo "2. 独立 Hysteria2"
     echo "3. VLESS + XHTTP / HTTP/3（Xray，读取面板设置）"
     echo "4. Xray 内核（VLESS、VMess、Trojan、SS）"

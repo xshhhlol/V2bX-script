@@ -71,16 +71,17 @@ V2bX's existing `RuleListPath` field is not a local-rule loader. For this implem
 
 ## Build and deploy
 
-Build from sibling `V2bX`, patched `sing-box_mod`, and `sing-quic_mod` sources:
+Build from sibling `V2bX` and `sing-box_mod` checkouts. Include the sibling `sing-anytls` checkout for local AnyTLS server fixes. The script also picks up sibling VMess and Shadowsocks modules when available.
 
 ```bash
 bash build-audit-local.sh
 GOARCH=arm64 bash build-audit-local.sh
 ```
 
-The optimized `v1.4.9-audit-v2.2-local` binaries and SHA-256 files are created as `output/V2bX-audit-v2.2-linux-amd64` and `output/V2bX-audit-v2.2-linux-arm64`, including sing, Xray and independent Hy2. The build applies `patches/hysteria-request-audit.patch` to a temporary copy of Hysteria core v2.13.0. It gives each TCP request and UDP association its own authenticated reporting context. Local V2bX tests use the equivalent patched sibling `hysteria-core-audit` via go.work. The temporary module file includes sibling VMess/Shadowsocks fixes when available. V2bX checks that the linked sing router can stop rejected connections; an older dependency fails clearly. A normal published release must pin the published sing-box revision containing this router change.
+The binaries and SHA-256 files retain the existing `output/V2bX-audit-v2.2-linux-{amd64,arm64}` names. Both local build scripts disable Go workspace overrides and use the server sources checked into V2bX. For a public release, first pin the published revisions of the server forks in V2bX.
 
-`sing-quic_mod` starts from the pinned `sing-quic` revision `75c3ac4fa12b`. Its small TUIC user-table synchronization patch is recorded in `patches/sing-quic-tuic-users.patch`; it fixes the authentication race exposed by the audit integration tests. The matching sing-box TUIC username maps are also protected. A published release must include both dependency patches.
+- Independent Hy2 uses `core/hy2` and `third_party/hysteria-core` with Hysteria v2.14.1 server changes. Every TCP request and UDP association keeps its own audit state. Existing `acl.inline` and `acl.file` rules are translated when loading the configuration. Expression rules may use `acl.rules` or `acl.rulesFile`. Leave existing configurations in their original format.
+- TUIC uses `third_party/sing-quic` with synchronized user tables and server-side QUIC fixes. The patch files under `patches/` are historical references for the old v2.13.0 and sing-quic baselines.
 
 On an existing server, back up the executable, stop V2bX, replace `/usr/local/V2bX/V2bX` with the binary for its architecture, restore executable permissions and start V2bX. Keep the node configuration and subscriptions. Updating the management script alone does not update the audit implementation.
 
