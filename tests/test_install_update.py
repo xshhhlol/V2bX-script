@@ -36,7 +36,9 @@ class InstallUpdateTests(unittest.TestCase):
             checksum = hashlib.sha256(package.read_bytes()).hexdigest()
             if failure == "bad-digest": checksum = "0" * 64
             digest = root / "release.dgst"
-            digest.write_text(f"MD5= unused\nSHA2-256= {checksum}\nSHA2-512= unused\n")
+            # The v1.4.12 s390x SHA-1 contains "256" before the actual SHA-256 line.
+            digest.write_text("MD5= unused\nSHA1= 637f67eea064de130ab15256e2e3ca980a55b10b\n"
+                              f"SHA2-256= {checksum}\nSHA2-512= unused\n")
             function = FUNCTION.replace("/usr/local/V2bX", str(program)).replace("/etc/V2bX", str(config))
             function = function.replace("/etc/systemd/system", str(units)).replace("/usr/bin/V2bX", str(commands / "V2bX")).replace("/usr/bin/v2bx", str(commands / "v2bx"))
             function = function.replace("/usr/bin/.v2bx-manager", str(commands / ".v2bx-manager"))

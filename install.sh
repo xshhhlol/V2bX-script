@@ -163,7 +163,7 @@ install_V2bX() {
         rm -rf -- "$stage"
         return 1
     fi
-    expected_hash=$(awk 'tolower($0) ~ /sha.*256/ {print $NF; exit}' "$stage/package.dgst")
+    expected_hash=$(awk 'tolower($1) ~ /^sha(2-|-)?256=?$/ {print $NF; exit}' "$stage/package.dgst")
     actual_hash=$(sha256sum "$stage/package.zip" | awk '{print $1}')
     if [[ ! "$expected_hash" =~ ^[a-fA-F0-9]{64}$ || "$actual_hash" != "$expected_hash" ]] ||
        ! unzip -q "$stage/package.zip" -d "$stage/files" || [[ ! -s "$stage/files/V2bX" ]]; then
